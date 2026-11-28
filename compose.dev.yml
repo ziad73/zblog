@@ -1,0 +1,10 @@
+services:
+  api:
+    build:
+      target: deps
+    command: node --watch src/server.ts
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./src:/app/src
+      - ./generated:/app/generated
