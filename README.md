@@ -1,55 +1,158 @@
+<div align="center">
+
 # zBlog API
 
-A production-shaped REST API for a small blogging platform. Users register, publish posts, comment on posts and on other comments (arbitrary nesting), and like posts or comments. Content is soft-deleted rather than destroyed, and access is role-based.
+**A production-oriented REST API for a blogging platform.**
 
-The implementation follows [`docs/prd.md`](docs/prd.md).
+Built with Express 5, Prisma 7, PostgreSQL 16, and TypeScript.
 
-## Stack
+[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
+[![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6.0-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)](https://expressjs.com/)
+[![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
+[![Vitest](https://img.shields.io/badge/tested%20with-Vitest-6E9F18?logo=vitest&logoColor=white)](https://vitest.dev/)
 
-- Node.js 24 (native TypeScript type stripping)
-- Express 5
-- Prisma 7 + PostgreSQL 16
-- Zod 4 for request validation and OpenAPI generation
-- OpenAPI 3.1 + Scalar docs
-- JWT access tokens (`jose`) and Argon2id password hashing
-- pino structured logging
-- Vitest + Supertest integration tests
+[Overview](#overview) · [Features](#features) · [Architecture](#architecture) · [Quick start](#quick-start) · [API](#api) · [Testing](#testing) · [Deployment](#deployment)
+
+</div>
+
+## Table of contents
+
+- [Overview](#overview)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Tech stack](#tech-stack)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [API](#api)
+- [Authentication](#authentication)
+- [Data model](#data-model)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Project structure](#project-structure)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+
+## Overview
+
+zBlog API is a complete backend for a small blogging platform. It supports user registration and authentication, role-based publishing, threaded comments, and idempotent likes. Content is soft-deleted so conversations and audit trails remain intact.
+
+The API is built against [`docs/prd.md`](docs/prd.md) and ships with an OpenAPI 3.1 document, an interactive Scalar reference, a seeded demo dataset, and an integration test suite that runs against PostgreSQL.
+
+> **Status:** Feature-complete for the documented scope, with 100+ integration tests.
 
 ## Features
 
-- Registration, login, refresh-token rotation, logout, and current-user profile
-- Strict refresh-token reuse detection: reusing any rotated token revokes the whole family
-- Roles: `USER`, `AUTHOR`, `ADMIN`
-- Posts with cursor pagination, search, ownership checks, and soft delete
-- Flat comment lists with `parentId` for client-side tree building, nested replies, and deleted-comment placeholders
-- Idempotent likes and unlikes for posts and comments
-- OpenAPI 3.1 document at `/openapi.json` and Scalar UI at `/docs`
-- Request IDs, consistent error envelopes, rate limiting, helmet, and CORS allowlisting
-- Seed data for a usable local demo
+### Authentication and authorization
 
-## Requirements
+- Registration, login, refresh-token rotation, logout, and current-user profile
+- Argon2id password hashing
+- Short-lived JWT access tokens
+- Rotating, HttpOnly refresh cookies
+- Strict refresh-token reuse detection: reusing a rotated token revokes the whole family
+- Roles: `USER`, `AUTHOR`, and `ADMIN`
+- Ownership checks for post and comment mutations
+
+### Content
+
+- Posts with cursor pagination, search, ownership checks, and soft delete
+- Flat comment lists with `parentId` for client-side tree building
+- Nested replies with parent validation
+- Deleted-comment placeholders so replies keep their context
+- Idempotent likes and unlikes for posts and comments
+- Accurate `likeCount` and `likedByMe` fields
+
+### API and operations
+
+- Zod request validation
+- OpenAPI 3.1 document at `/openapi.json`
+- Interactive Scalar API reference at `/docs`
+- Consistent error envelopes with request IDs
+- Rate limiting, Helmet, and CORS allowlisting
+- Structured logging with pino
+- Multi-stage Docker build, non-root runtime, and graceful shutdown
+- Idempotent seed data for local demos
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Client[Client] --> API[Express 5 API]
+  API --> Middleware[Middleware<br/>request ID · auth · validation · rate limits]
+  Middleware --> Auth[Auth module]
+  Middleware --> Posts[Posts module]
+  Middleware --> Comments[Comments module]
+  Middleware --> Likes[Likes module]
+  Auth --> Prisma[Prisma Client]
+  Posts --> Prisma
+  Comments --> Prisma
+  Likes --> Prisma
+  Prisma --> DB[(PostgreSQL 16)]
+```
+
+The request path is deliberately simple:
+
+```text
+route → middleware → controller → service → Prisma → PostgreSQL
+```
+
+There is no repository layer. Services own database access directly, which keeps each feature module small and easy to trace.
+
+| Module        | Responsibility                                                |
+| ------------- | ------------------------------------------------------------- |
+| `auth`        | Registration, login, refresh rotation, logout, current user   |
+| `posts`       | Post CRUD, search, cursor pagination, ownership, soft delete  |
+| `comments`    | Comment CRUD, nested replies, parent validation, placeholders |
+| `likes`       | Idempotent post/comment likes and current like counts         |
+| `docs`        | OpenAPI document generation and Scalar UI                     |
+| `config`      | Environment validation and Prisma client initialization       |
+| `lib`         | DTOs, errors, pagination, logging, and password hashing       |
+| `middlewares` | Authentication, validation, rate limits, request IDs, errors  |
+
+## Tech stack
+
+| Layer            | Technology                                       |
+| ---------------- | ------------------------------------------------ |
+| Runtime          | Node.js 24 with native TypeScript type stripping |
+| HTTP framework   | Express 5                                        |
+| Language         | TypeScript 6                                     |
+| ORM              | Prisma 7                                         |
+| Database         | PostgreSQL 16                                    |
+| Validation       | Zod 4                                            |
+| API docs         | OpenAPI 3.1 + Scalar                             |
+| Authentication   | `jose` JWT + Argon2id                            |
+| Logging          | pino + pino-http                                 |
+| Testing          | Vitest + Supertest                               |
+| Containerization | Docker + Docker Compose                          |
+
+## Quick start
+
+### Prerequisites
 
 - Node.js **24 or newer**
 - Docker and Docker Compose (recommended for PostgreSQL)
 - PostgreSQL 16 if running without Docker
 
-## Quick start with Docker
+### Docker
 
 ```bash
+git clone <repository-url>
+cd zblog
 cp .env.example .env
-# Edit .env and set JWT_SECRET to at least 32 random characters.
+# Set JWT_SECRET to at least 32 random characters.
 docker compose up --build
 ```
 
-The API is available at `http://localhost:3000`.
+The API is available at `http://localhost:3000`. The container entrypoint applies pending migrations before starting the server.
 
-The container entrypoint applies pending migrations before starting the server. Seed the demo data once the API is healthy:
+Seed the demo data once the API is healthy:
 
 ```bash
 docker compose exec api npm run db:seed
 ```
-
-Useful URLs:
 
 | URL                                  | Description                   |
 | ------------------------------------ | ----------------------------- |
@@ -60,74 +163,107 @@ Useful URLs:
 
 If port `5432` is already in use, set `POSTGRES_PORT` in `.env` and update `DATABASE_URL` and `TEST_DATABASE_URL` to match.
 
-## Local development
+To run the API container in watch mode with development defaults:
+
+```bash
+docker compose -f compose.yml -f compose.dev.yml up --build
+```
+
+### Local Node.js
+
+<details>
+<summary><strong>Run the API directly with Node.js</strong></summary>
 
 ```bash
 cp .env.example .env
 npm ci
+npm run db:generate
 docker compose up -d db
 npm run db:deploy
 npm run db:seed
 npm run dev
 ```
 
-`npm run dev` runs `node --watch src/server.ts`. The database container also creates the `zblog_test` database for the test suite.
+`npm run db:generate` is required on a fresh clone because `generated/prisma` is gitignored. `npm run dev` runs `node --watch src/server.ts`.
 
-To run the API container with source watching and development defaults:
+The database container also creates the `zblog_test` database used by the test suite. If you use an existing PostgreSQL instance, create that database manually.
 
-```bash
-docker compose -f compose.yml -f compose.dev.yml up --build
-```
+</details>
 
-Rebuild after changing `prisma/schema.prisma` so the generated Prisma client in the image is refreshed.
+## Configuration
 
-## Environment variables
+Copy `.env.example` to `.env` and adjust the values for your environment.
 
-| Variable                   | Default                 | Notes                                  |
-| -------------------------- | ----------------------- | -------------------------------------- |
-| `NODE_ENV`                 | `development`           | `development`, `test`, or `production` |
-| `PORT`                     | `3000`                  |                                        |
-| `DATABASE_URL`             | —                       | Required                               |
-| `TEST_DATABASE_URL`        | —                       | Required by the test suite             |
-| `JWT_SECRET`               | —                       | Required; at least 32 characters       |
-| `JWT_ISSUER`               | `zblog-api`             |                                        |
-| `JWT_AUDIENCE`             | `zblog-client`          |                                        |
-| `ACCESS_TOKEN_TTL_SECONDS` | `900`                   | 15 minutes                             |
-| `REFRESH_TOKEN_TTL_DAYS`   | `7`                     |                                        |
-| `CORS_ORIGINS`             | `http://localhost:5173` | Comma-separated allowlist              |
-| `LOG_LEVEL`                | `info`                  | pino level                             |
-| `COOKIE_SECURE`            | `false`                 | Set `true` when serving over HTTPS     |
-| `SEED_PASSWORD`            | `zblog-dev-password`    | Password for seeded demo users         |
+| Variable                   | Default                 | Required | Description                            |
+| -------------------------- | ----------------------- | -------- | -------------------------------------- |
+| `NODE_ENV`                 | `development`           | No       | `development`, `test`, or `production` |
+| `PORT`                     | `3000`                  | No       | HTTP port                              |
+| `DATABASE_URL`             | —                       | Yes      | PostgreSQL connection string           |
+| `TEST_DATABASE_URL`        | —                       | Tests    | Test database connection string        |
+| `JWT_SECRET`               | —                       | Yes      | At least 32 characters                 |
+| `JWT_ISSUER`               | `zblog-api`             | No       | JWT issuer                             |
+| `JWT_AUDIENCE`             | `zblog-client`          | No       | JWT audience                           |
+| `ACCESS_TOKEN_TTL_SECONDS` | `900`                   | No       | Access token lifetime (15 minutes)     |
+| `REFRESH_TOKEN_TTL_DAYS`   | `7`                     | No       | Refresh token lifetime                 |
+| `CORS_ORIGINS`             | `http://localhost:5173` | No       | Comma-separated allowlist              |
+| `LOG_LEVEL`                | `info`                  | No       | pino level                             |
+| `COOKIE_SECURE`            | `false`                 | No       | Set `true` when serving over HTTPS     |
+| `POSTGRES_DB`              | `zblog`                 | Compose  | Database name                          |
+| `POSTGRES_USER`            | `zblog`                 | Compose  | Database user                          |
+| `POSTGRES_PASSWORD`        | `zblog`                 | Compose  | Database password                      |
+| `POSTGRES_PORT`            | `5432`                  | Compose  | Host port mapped to PostgreSQL         |
+| `SEED_PASSWORD`            | `zblog-dev-password`    | No       | Password for seeded demo users         |
+
+`DATABASE_URL` and `TEST_DATABASE_URL` must point at the PostgreSQL instance and credentials configured by the `POSTGRES_*` variables when using Docker Compose.
 
 Configuration is validated with Zod at startup. Invalid configuration exits before the server starts.
 
-## API overview
+## API
 
-Base path: `/api/v1`
+Interactive documentation: `http://localhost:3000/docs`  
+OpenAPI document: `http://localhost:3000/openapi.json`  
+Base URL: `http://localhost:3000/api/v1`
 
-| Method | Endpoint                  | Auth           |
-| ------ | ------------------------- | -------------- |
-| POST   | `/auth/register`          | Public         |
-| POST   | `/auth/login`             | Public         |
-| POST   | `/auth/refresh`           | Refresh cookie |
-| POST   | `/auth/logout`            | Refresh cookie |
-| GET    | `/auth/me`                | Bearer         |
-| GET    | `/posts`                  | Public         |
-| GET    | `/posts/:id`              | Public         |
-| POST   | `/posts`                  | AUTHOR/ADMIN   |
-| PATCH  | `/posts/:id`              | Owner/ADMIN    |
-| DELETE | `/posts/:id`              | Owner/ADMIN    |
-| GET    | `/posts/:postId/comments` | Public         |
-| POST   | `/posts/:postId/comments` | Authenticated  |
-| GET    | `/comments/:id`           | Public         |
-| PATCH  | `/comments/:id`           | Owner/ADMIN    |
-| DELETE | `/comments/:id`           | Owner/ADMIN    |
-| PUT    | `/posts/:id/like`         | Authenticated  |
-| DELETE | `/posts/:id/like`         | Authenticated  |
-| PUT    | `/comments/:id/like`      | Authenticated  |
-| DELETE | `/comments/:id/like`      | Authenticated  |
+### Auth
 
-### Response envelopes
+| Method | Endpoint         | Auth           | Description                            |
+| ------ | ---------------- | -------------- | -------------------------------------- |
+| POST   | `/auth/register` | Public         | Create an account                      |
+| POST   | `/auth/login`    | Public         | Issue an access token + refresh cookie |
+| POST   | `/auth/refresh`  | Refresh cookie | Rotate the refresh token               |
+| POST   | `/auth/logout`   | Refresh cookie | Revoke the refresh-token family        |
+| GET    | `/auth/me`       | Bearer         | Return the current user                |
+
+### Posts
+
+| Method | Endpoint     | Auth         | Description                       |
+| ------ | ------------ | ------------ | --------------------------------- |
+| GET    | `/posts`     | Public       | List posts with cursor pagination |
+| GET    | `/posts/:id` | Public       | Get a post                        |
+| POST   | `/posts`     | AUTHOR/ADMIN | Create a post                     |
+| PATCH  | `/posts/:id` | Owner/ADMIN  | Update a post                     |
+| DELETE | `/posts/:id` | Owner/ADMIN  | Soft-delete a post                |
+
+### Comments
+
+| Method | Endpoint                  | Auth          | Description               |
+| ------ | ------------------------- | ------------- | ------------------------- |
+| GET    | `/posts/:postId/comments` | Public        | List comments for a post  |
+| POST   | `/posts/:postId/comments` | Authenticated | Create a comment or reply |
+| GET    | `/comments/:id`           | Public        | Get a comment             |
+| PATCH  | `/comments/:id`           | Owner/ADMIN   | Update a comment          |
+| DELETE | `/comments/:id`           | Owner/ADMIN   | Soft-delete a comment     |
+
+### Likes
+
+| Method | Endpoint             | Auth          | Description      |
+| ------ | -------------------- | ------------- | ---------------- |
+| PUT    | `/posts/:id/like`    | Authenticated | Like a post      |
+| DELETE | `/posts/:id/like`    | Authenticated | Unlike a post    |
+| PUT    | `/comments/:id/like` | Authenticated | Like a comment   |
+| DELETE | `/comments/:id/like` | Authenticated | Unlike a comment |
+
+### Response format
 
 Collections:
 
@@ -157,6 +293,8 @@ Errors:
 }
 ```
 
+Common error codes include `VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `EMAIL_TAKEN`, `USERNAME_TAKEN`, `RATE_LIMITED`, `DEPENDENCY_UNAVAILABLE`, and `INTERNAL`.
+
 ### Pagination
 
 Collections use cursor pagination, never offset. Cursors are opaque base64url values encoding `createdAt|id`; pass `?limit=20&cursor=...`. Posts are newest-first; comments are oldest-first so threads read naturally.
@@ -165,34 +303,40 @@ Collections use cursor pagination, never offset. Cursors are opaque base64url va
 
 Deleting a post or comment sets `deletedAt`; rows are never hard-deleted. Deleted posts disappear from the public API. Deleted comments remain in comment lists as placeholders (`content: null`, `author: null`, `likeCount: 0`, `isDeleted: true`) so replies keep their context.
 
-## Seed data
+## Authentication
 
-`npm run db:seed` creates three idempotent users, three posts, a nested comment thread, and several post/comment likes.
+- Access tokens are Bearer JWTs with a 15-minute default lifetime.
+- Refresh tokens are stored in an HttpOnly cookie named `zblog_rt` with `SameSite=Lax` and `Path=/api/v1/auth`.
+- Refresh tokens are rotated on every use. Reusing any rotated token revokes the entire family.
+- Cookies are marked `Secure` when `COOKIE_SECURE=true`; use HTTPS in production.
+- Rate limits are applied per IP, with stricter limits for registration, login, and refresh.
 
-| User     | Email                | Role   |
-| -------- | -------------------- | ------ |
-| `admin`  | `admin@zblog.local`  | ADMIN  |
-| `author` | `author@zblog.local` | AUTHOR |
-| `member` | `member@zblog.local` | USER   |
+| Role     | Capabilities                                                 |
+| -------- | ------------------------------------------------------------ |
+| `USER`   | Read content, comment, and like                              |
+| `AUTHOR` | Create posts, plus all `USER` capabilities                   |
+| `ADMIN`  | Moderate any post or comment, plus all `AUTHOR` capabilities |
 
-All seeded users share `SEED_PASSWORD` (`zblog-dev-password` by default). Seed credentials are for local development only.
+## Data model
 
-## Scripts
+```mermaid
+erDiagram
+  User ||--o{ Post : authors
+  User ||--o{ Comment : authors
+  User ||--o{ RefreshToken : owns
+  User ||--o{ PostLike : gives
+  User ||--o{ CommentLike : gives
+  Post ||--o{ Comment : contains
+  Post ||--o{ PostLike : receives
+  Comment ||--o{ Comment : replies
+  Comment ||--o{ CommentLike : receives
+```
 
-| Script                 | Description                          |
-| ---------------------- | ------------------------------------ |
-| `npm run dev`          | Start the API with `node --watch`    |
-| `npm start`            | Start the API                        |
-| `npm run typecheck`    | Run `tsc --noEmit`                   |
-| `npm run lint`         | Run ESLint                           |
-| `npm run format`       | Format with Prettier                 |
-| `npm run format:check` | Check formatting                     |
-| `npm test`             | Run the Vitest integration suite     |
-| `npm run db:generate`  | Generate the Prisma client           |
-| `npm run db:migrate`   | Create/apply a development migration |
-| `npm run db:deploy`    | Apply existing migrations            |
-| `npm run db:seed`      | Seed demo data                       |
-| `npm run db:studio`    | Open Prisma Studio                   |
+- `users` — case-insensitive `username` and `email` via PostgreSQL `citext`.
+- `refresh_tokens` — hashed tokens, family IDs, expiry, and revocation timestamps.
+- `posts` — authored content with soft-delete timestamps.
+- `comments` — self-referencing `parentId` for replies and soft-delete timestamps.
+- `post_likes` / `comment_likes` — one like per user per target, enforced by unique constraints.
 
 ## Testing
 
@@ -200,43 +344,68 @@ All seeded users share `SEED_PASSWORD` (`zblog-dev-password` by default). Seed c
 npm test
 ```
 
-The suite runs against the real `zblog_test` PostgreSQL database. Global setup applies migrations; each test truncates the tables. Tests cover auth, posts, comments, likes, docs, and the rate limiter.
+The suite runs against the real `zblog_test` PostgreSQL database. Global setup applies migrations; each test truncates the tables. The current suite contains **107 tests across 7 files** covering auth, posts, comments, likes, docs, health, and the rate limiter.
 
-Required checks:
+Before opening a pull request, run the same checks as CI:
 
 ```bash
-npm run typecheck && npm run lint && npm run format:check && npm test
+npm run typecheck
+npm run lint
+npm run format:check
+npm test
 ```
 
-## Docker
+The GitHub Actions workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs these checks on Node.js 24 with a PostgreSQL 16 service container.
 
-- `compose.yml` — PostgreSQL 16 and the production API image.
-- `compose.dev.yml` — development overlay: `node --watch`, bind-mounted `src/` and `prisma/`, `COOKIE_SECURE=false`.
-- `compose.prod.yml` — production overlay: `restart: unless-stopped` and `COOKIE_SECURE=true`.
+## Deployment
 
-The production image is multi-stage (`deps` → `build` → `production`), runs as the non-root `node` user, and applies `prisma migrate deploy` in the entrypoint before starting the server.
+For a production-like run:
+
+```bash
+docker compose -f compose.yml -f compose.prod.yml up --build -d
+```
+
+The production overlay sets `COOKIE_SECURE=true` and `restart: unless-stopped`. The production image is multi-stage (`deps` → `build` → `production`), runs as the non-root `node` user, and applies `prisma migrate deploy` in the entrypoint before starting the server.
+
+### Production checklist
+
+- Set `JWT_SECRET` to a long random value.
+- Set a strong `POSTGRES_PASSWORD`.
+- Configure `CORS_ORIGINS` for your frontend.
+- Terminate TLS in front of the API and keep `COOKIE_SECURE=true`.
+- Persist and back up the PostgreSQL volume.
+- Monitor `/healthz` and `/readyz`.
+- Rate limits use an in-memory store; use a shared store such as Redis if you run multiple API instances.
 
 ## Project structure
 
 ```text
-src/
-  config/          env validation and Prisma client
-  docs/            OpenAPI document and Scalar route
-  lib/             DTOs, errors, pagination, logger, password hashing
-  middlewares/     auth, validation, rate limits, error handling
-  modules/
-    auth/          register, login, refresh, logout, me
-    posts/         post CRUD and pagination
-    comments/      comment CRUD and threading
-    likes/         idempotent post/comment likes
-  app.ts           Express app (no listen)
-  server.ts        process lifecycle and graceful shutdown
-  routes.ts        API route composition
-prisma/
-  schema.prisma    data model
-  migrations/      SQL migrations
-  seed.ts          idempotent demo data
-tests/             Vitest + Supertest integration tests
+.
+├── .github/workflows/ci.yml
+├── prisma/
+│   ├── migrations/
+│   ├── schema.prisma
+│   └── seed.ts
+├── src/
+│   ├── config/          Environment validation and Prisma client
+│   ├── docs/            OpenAPI document and Scalar route
+│   ├── lib/             DTOs, errors, pagination, logger, password hashing
+│   ├── middlewares/     Auth, validation, rate limits, error handling
+│   ├── modules/
+│   │   ├── auth/        Register, login, refresh, logout, me
+│   │   ├── posts/       Post CRUD and pagination
+│   │   ├── comments/    Comment CRUD and threading
+│   │   └── likes/       Idempotent post/comment likes
+│   ├── app.ts           Express app (no listen)
+│   ├── routes.ts        API route composition
+│   └── server.ts        Process lifecycle and graceful shutdown
+├── tests/               Vitest + Supertest integration tests
+├── docs/                PRD and operational notes
+├── compose.yml
+├── compose.dev.yml
+├── compose.prod.yml
+├── Dockerfile
+└── README.md
 ```
 
 Modules follow `route → controller → service → Prisma`. There is intentionally no repository layer: services own database access directly.
@@ -247,3 +416,14 @@ Modules follow `route → controller → service → Prisma`. There is intention
 - [`docs/rate-limiting.md`](docs/rate-limiting.md) — limiter behavior and operational notes
 - `/docs` — interactive Scalar API reference
 - `/openapi.json` — generated OpenAPI 3.1 document
+
+## Contributing
+
+1. Fork the repository and create a feature branch.
+2. Use [`docs/prd.md`](docs/prd.md) as the source of truth for behavior.
+3. Keep changes inside the relevant module and follow `route → controller → service → Prisma`.
+4. Add or update integration tests.
+5. Run `npm run typecheck`, `npm run lint`, `npm run format:check`, and `npm test`.
+6. Open a pull request with a clear description and the motivation for the change.
+
+Public API changes should be reflected in [`src/docs/openapi.ts`](src/docs/openapi.ts) and covered by [`tests/docs.test.ts`](tests/docs.test.ts).
