@@ -50,3 +50,6 @@ export const createApp = (): Express => {
 }
 
 export const app = createApp()
+
+// Vercel's Express zero-config looks for a default export in src/app.ts.
+export default app

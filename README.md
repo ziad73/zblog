@@ -132,7 +132,7 @@ There is no repository layer. Services own database access directly, which keeps
 
 ### Prerequisites
 
-- Node.js **24.x** (`.node-version` pins 24.22.1 for Render)
+- Node.js **24.x**
 - Docker and Docker Compose (recommended for PostgreSQL)
 - PostgreSQL 16 if running without Docker
 
@@ -169,7 +169,7 @@ To run the API container in watch mode with development defaults:
 docker compose -f compose.yml -f compose.dev.yml up --build
 ```
 
-For a hosted free deployment, see [Render (free)](#render-free).
+For a hosted free deployment, see [Vercel + Neon](#vercel--neon).
 
 ### Local Node.js
 
@@ -371,42 +371,45 @@ docker compose -f compose.yml -f compose.prod.yml up --build -d
 
 The production overlay sets `COOKIE_SECURE=true` and `restart: unless-stopped`. The production image is multi-stage (`deps` → `build` → `production`), runs as the non-root `node` user, and applies `prisma migrate deploy` in the entrypoint before starting the server.
 
-### Render (free)
+### Vercel + Neon
 
-The repository includes [`render.yaml`](render.yaml), a Render Blueprint that creates:
+Vercel Hobby and Neon Free both run without a credit card. The API is deployed as a Vercel Function, and PostgreSQL is hosted by Neon.
 
-- A free Node.js web service
-- A free PostgreSQL 16 database
+1. Create a Neon project and copy both connection strings:
+   - **Pooled** — the host contains `-pooler`. Use this for Vercel’s `DATABASE_URL`.
+   - **Direct** — the host does not contain `-pooler`. Use this for migrations and seeding.
+2. Push this repository to GitHub.
+3. In Vercel, import the repository as a new project. Vercel detects the Express app from `src/app.ts`, and [`vercel.json`](vercel.json) runs `npm ci --include=dev` and `prisma generate` during the build.
+4. Add these environment variables:
 
-To deploy:
+| Key                        | Value                                           |
+| -------------------------- | ----------------------------------------------- |
+| `NODE_ENV`                 | `production`                                    |
+| `DATABASE_URL`             | Neon **pooled** connection string               |
+| `JWT_SECRET`               | 32+ random characters                           |
+| `JWT_ISSUER`               | `zblog-api`                                     |
+| `JWT_AUDIENCE`             | `zblog-client`                                  |
+| `ACCESS_TOKEN_TTL_SECONDS` | `900`                                           |
+| `REFRESH_TOKEN_TTL_DAYS`   | `7`                                             |
+| `CORS_ORIGINS`             | your frontend origin, or the Vercel project URL |
+| `LOG_LEVEL`                | `info`                                          |
+| `COOKIE_SECURE`            | `true`                                          |
 
-1. Push the repository to GitHub.
-2. In Render, open **New → Blueprint** and connect the repository.
-3. Apply the Blueprint. When prompted for `CORS_ORIGINS`, enter your frontend origin (or `http://localhost:5173` while testing).
-4. Wait for the first deploy. The start command runs `prisma migrate deploy` before the API starts.
-5. Open `https://<service-name>.onrender.com/docs` to verify the API.
+Do not set `PORT`; Vercel provides it.
 
-The Blueprint uses:
-
-| Setting           | Value                                         |
-| ----------------- | --------------------------------------------- |
-| Build Command     | `npm ci --include=dev && npm run db:generate` |
-| Start Command     | `npm run db:deploy && npm start`              |
-| Health Check Path | `/healthz`                                    |
-
-If you prefer the Render dashboard instead of the Blueprint, create a PostgreSQL 16 instance and a Node web service, then use the same build/start commands and set `DATABASE_URL`, `JWT_SECRET` (32+ characters), `CORS_ORIGINS`, `COOKIE_SECURE=true`, and `NODE_ENV=production`.
-
-Seed demo data from your local checkout using the database's **External Database URL**:
+5. Deploy. Vercel prints a URL such as `https://zblog-api.vercel.app`.
+6. Apply migrations and seed from your machine using the **direct** Neon URL:
 
 ```bash
-DATABASE_URL='postgresql://.../zblog?sslmode=require' \
-SEED_PASSWORD='choose-a-demo-password' \
-npm run db:seed
+DATABASE_URL='postgresql://...' npm run db:deploy
+DATABASE_URL='postgresql://...' SEED_PASSWORD='choose-a-demo-password' npm run db:seed
 ```
 
-If Render's external URL does not include `sslmode=require`, append it. Run this from a checkout with `.env` configured, because the seed script imports the same validated environment configuration as the API.
+7. Verify `https://<project>.vercel.app/healthz`, `/readyz`, and `/docs`.
 
-> **Free-tier limits:** Render free web services sleep after 15 minutes of inactivity and cold-start in about a minute. Free Render Postgres databases are limited to 1 GB, have no backups, and **expire 30 days after creation** (with a 14-day grace period). For a longer-lived demo, use a free PostgreSQL provider such as Neon or Supabase and set `DATABASE_URL` to its connection string. Render runs pre-deploy commands only on paid services, so this Blueprint applies migrations in `startCommand` instead.
+Neon’s free database scales to zero after a few idle minutes, so the first request after a pause can be slower. Vercel does not run migrations during deploys; run `prisma migrate deploy` from your machine or CI. If Neon’s connection string includes `channel_binding=require` and the client rejects it, remove that parameter and keep `sslmode=require`.
+
+> **Cookie note:** the refresh cookie is `SameSite=Lax`. If the frontend and API are on different sites, the browser will not send the refresh cookie cross-site. Use same-site domains, or adjust the cookie policy deliberately.
 
 ### Production checklist
 
@@ -423,7 +426,6 @@ If Render's external URL does not include `sslmode=require`, append it. Run this
 ```text
 .
 ├── .github/workflows/ci.yml
-├── .node-version
 ├── prisma/
 │   ├── migrations/
 │   ├── schema.prisma
@@ -438,7 +440,7 @@ If Render's external URL does not include `sslmode=require`, append it. Run this
 │   │   ├── posts/       Post CRUD and pagination
 │   │   ├── comments/    Comment CRUD and threading
 │   │   └── likes/       Idempotent post/comment likes
-│   ├── app.ts           Express app (no listen)
+│   ├── app.ts           Express app (default export for Vercel, no listen)
 │   ├── routes.ts        API route composition
 │   └── server.ts        Process lifecycle and graceful shutdown
 ├── tests/               Vitest + Supertest integration tests
@@ -446,7 +448,7 @@ If Render's external URL does not include `sslmode=require`, append it. Run this
 ├── compose.yml
 ├── compose.dev.yml
 ├── compose.prod.yml
-├── render.yaml
+├── vercel.json
 ├── Dockerfile
 └── README.md
 ```

@@ -3,4 +3,3 @@ coverage
 generated
 docs
 package-lock.json
-.node-version
