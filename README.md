@@ -132,7 +132,7 @@ There is no repository layer. Services own database access directly, which keeps
 
 ### Prerequisites
 
-- Node.js **24 or newer**
+- Node.js **24.x** (`.node-version` pins 24.22.1 for Render)
 - Docker and Docker Compose (recommended for PostgreSQL)
 - PostgreSQL 16 if running without Docker
 
@@ -168,6 +168,8 @@ To run the API container in watch mode with development defaults:
 ```bash
 docker compose -f compose.yml -f compose.dev.yml up --build
 ```
+
+For a hosted free deployment, see [Render (free)](#render-free).
 
 ### Local Node.js
 
@@ -359,6 +361,8 @@ The GitHub Actions workflow in [`.github/workflows/ci.yml`](.github/workflows/ci
 
 ## Deployment
 
+### Docker
+
 For a production-like run:
 
 ```bash
@@ -366,6 +370,43 @@ docker compose -f compose.yml -f compose.prod.yml up --build -d
 ```
 
 The production overlay sets `COOKIE_SECURE=true` and `restart: unless-stopped`. The production image is multi-stage (`deps` → `build` → `production`), runs as the non-root `node` user, and applies `prisma migrate deploy` in the entrypoint before starting the server.
+
+### Render (free)
+
+The repository includes [`render.yaml`](render.yaml), a Render Blueprint that creates:
+
+- A free Node.js web service
+- A free PostgreSQL 16 database
+
+To deploy:
+
+1. Push the repository to GitHub.
+2. In Render, open **New → Blueprint** and connect the repository.
+3. Apply the Blueprint. When prompted for `CORS_ORIGINS`, enter your frontend origin (or `http://localhost:5173` while testing).
+4. Wait for the first deploy. The start command runs `prisma migrate deploy` before the API starts.
+5. Open `https://<service-name>.onrender.com/docs` to verify the API.
+
+The Blueprint uses:
+
+| Setting           | Value                                         |
+| ----------------- | --------------------------------------------- |
+| Build Command     | `npm ci --include=dev && npm run db:generate` |
+| Start Command     | `npm run db:deploy && npm start`              |
+| Health Check Path | `/healthz`                                    |
+
+If you prefer the Render dashboard instead of the Blueprint, create a PostgreSQL 16 instance and a Node web service, then use the same build/start commands and set `DATABASE_URL`, `JWT_SECRET` (32+ characters), `CORS_ORIGINS`, `COOKIE_SECURE=true`, and `NODE_ENV=production`.
+
+Seed demo data from your local checkout using the database's **External Database URL**:
+
+```bash
+DATABASE_URL='postgresql://.../zblog?sslmode=require' \
+SEED_PASSWORD='choose-a-demo-password' \
+npm run db:seed
+```
+
+If Render's external URL does not include `sslmode=require`, append it. Run this from a checkout with `.env` configured, because the seed script imports the same validated environment configuration as the API.
+
+> **Free-tier limits:** Render free web services sleep after 15 minutes of inactivity and cold-start in about a minute. Free Render Postgres databases are limited to 1 GB, have no backups, and **expire 30 days after creation** (with a 14-day grace period). For a longer-lived demo, use a free PostgreSQL provider such as Neon or Supabase and set `DATABASE_URL` to its connection string. Render runs pre-deploy commands only on paid services, so this Blueprint applies migrations in `startCommand` instead.
 
 ### Production checklist
 
@@ -382,6 +423,7 @@ The production overlay sets `COOKIE_SECURE=true` and `restart: unless-stopped`. 
 ```text
 .
 ├── .github/workflows/ci.yml
+├── .node-version
 ├── prisma/
 │   ├── migrations/
 │   ├── schema.prisma
@@ -404,6 +446,7 @@ The production overlay sets `COOKIE_SECURE=true` and `restart: unless-stopped`. 
 ├── compose.yml
 ├── compose.dev.yml
 ├── compose.prod.yml
+├── render.yaml
 ├── Dockerfile
 └── README.md
 ```
