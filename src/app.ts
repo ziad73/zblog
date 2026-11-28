@@ -1,7 +1,7 @@
 import cookieParser from 'cookie-parser'
 import cors from 'cors'
-import express, { type Express } from 'express'
-import helmet from 'helmet'
+import express, { type Express, type RequestHandler } from 'express'
+import * as helmetModule from 'helmet'
 import { pinoHttp } from 'pino-http'
 import { env } from './config/env.ts'
 import { logger } from './lib/logger.ts'
@@ -10,6 +10,15 @@ import { globalRateLimit } from './middlewares/rateLimit.ts'
 import { notFound } from './middlewares/notFound.ts'
 import { requestId } from './middlewares/requestId.ts'
 import { routes } from './routes.ts'
+
+type HelmetFactory = () => RequestHandler
+
+// Helmet publishes separate CJS and ESM declarations. Vercel resolves the CJS
+// shape and does not always expose the default export as callable, so prefer
+// the namespace default and fall back to the module itself at runtime.
+const helmet =
+  (helmetModule as { default?: HelmetFactory }).default ??
+  (helmetModule as unknown as HelmetFactory)
 
 // Builds the Express app: middleware order, routes, 404, error handler. Never calls listen()
 // pure pipeline, no socket
