@@ -17,7 +17,7 @@ type HelmetFactory = () => RequestHandler
 // shape and does not always expose the default export as callable, so prefer
 // the namespace default and fall back to the module itself at runtime.
 const helmet =
-  (helmetModule as { default?: HelmetFactory }).default ??
+  (helmetModule as unknown as { default?: HelmetFactory }).default ??
   (helmetModule as unknown as HelmetFactory)
 
 // Builds the Express app: middleware order, routes, 404, error handler. Never calls listen()
