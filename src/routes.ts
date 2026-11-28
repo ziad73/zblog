@@ -4,6 +4,7 @@ import { docsRouter } from './docs/routes.ts'
 import { logger } from './lib/logger.ts'
 import { authRouter } from './modules/auth/auth.routes.ts'
 import { commentsRouter, postCommentsRouter } from './modules/comments/comments.routes.ts'
+import { commentLikesRouter, postLikesRouter } from './modules/likes/likes.routes.ts'
 import { postsRouter } from './modules/posts/posts.routes.ts'
 
 /** Mounted at /api/v1. Modules are added here as milestones land. */
@@ -26,6 +27,8 @@ routes.get('/readyz', async (_req, res) => {
 })
 
 apiV1.use('/auth', authRouter)
+apiV1.use('/posts', postLikesRouter)
+apiV1.use('/comments', commentLikesRouter)
 apiV1.use('/posts/:postId/comments', postCommentsRouter)
 apiV1.use('/comments', commentsRouter)
 apiV1.use('/posts', postsRouter)

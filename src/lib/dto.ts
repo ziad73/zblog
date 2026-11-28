@@ -125,6 +125,15 @@ export type CommentDtoSource = {
   likedByMe: boolean
 }
 
+export const likeStateSchema = z
+  .object({
+    liked: z.boolean(),
+    likeCount: z.number().int(),
+  })
+  .meta({ id: 'LikeState' })
+
+export type LikeStateDto = z.infer<typeof likeStateSchema>
+
 export const toCommentDto = (comment: CommentDtoSource): CommentDto => {
   const isDeleted = comment.deletedAt !== null
 

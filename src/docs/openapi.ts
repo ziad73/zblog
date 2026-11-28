@@ -1,7 +1,13 @@
 import 'zod-openapi'
 import { createDocument } from 'zod-openapi'
 import { z } from 'zod'
-import { commentSchema, postSchema, postSummarySchema, userDtoSchema } from '../lib/dto.ts'
+import {
+  commentSchema,
+  likeStateSchema,
+  postSchema,
+  postSummarySchema,
+  userDtoSchema,
+} from '../lib/dto.ts'
 import { loginSchema, registerSchema } from '../modules/auth/auth.schemas.ts'
 import {
   commentParamsSchema,
@@ -10,6 +16,10 @@ import {
   postCommentsParamsSchema,
   updateCommentSchema,
 } from '../modules/comments/comments.schemas.ts'
+import {
+  commentLikeParamsSchema,
+  postLikeParamsSchema,
+} from '../modules/likes/likes.schemas.ts'
 import {
   createPostSchema,
   listPostsQuerySchema,
@@ -66,6 +76,10 @@ const commentCollectionSchema = z
 const commentResponseSchema = z
   .object({ data: commentSchema })
   .meta({ id: 'CommentResponse' })
+
+const likeResponseSchema = z
+  .object({ data: likeStateSchema })
+  .meta({ id: 'LikeResponse' })
 
 const sessionSchema = z
   .object({
@@ -129,6 +143,7 @@ export const openApiDocument = createDocument({
       name: 'Comments',
       description: 'Threaded comments and soft-deleted placeholders',
     },
+    { name: 'Likes', description: 'Idempotent likes and unlikes' },
   ],
   components: {
     securitySchemes: {
@@ -347,6 +362,82 @@ export const openApiDocument = createDocument({
           '204': { description: 'Comment soft-deleted (or already deleted)' },
           '401': errorResponse('Missing or invalid access token'),
           '403': errorResponse('Caller is neither the author nor an ADMIN'),
+          '404': errorResponse('Comment or parent post not found'),
+          '422': errorResponse('Comment id must be a UUID'),
+        },
+      },
+    },
+    '/api/v1/posts/{id}/like': {
+      put: {
+        tags: ['Likes'],
+        summary: 'Like a post',
+        operationId: 'likePost',
+        security: [security],
+        requestParams: { path: postLikeParamsSchema },
+        responses: {
+          '200': {
+            description: 'Post liked (idempotent)',
+            content: {
+              'application/json': { schema: likeResponseSchema },
+            },
+          },
+          '401': errorResponse('Missing or invalid access token'),
+          '404': errorResponse('Post not found'),
+          '422': errorResponse('Post id must be a UUID'),
+        },
+      },
+      delete: {
+        tags: ['Likes'],
+        summary: 'Unlike a post',
+        operationId: 'unlikePost',
+        security: [security],
+        requestParams: { path: postLikeParamsSchema },
+        responses: {
+          '200': {
+            description: 'Post unliked (idempotent)',
+            content: {
+              'application/json': { schema: likeResponseSchema },
+            },
+          },
+          '401': errorResponse('Missing or invalid access token'),
+          '404': errorResponse('Post not found'),
+          '422': errorResponse('Post id must be a UUID'),
+        },
+      },
+    },
+    '/api/v1/comments/{id}/like': {
+      put: {
+        tags: ['Likes'],
+        summary: 'Like a comment',
+        operationId: 'likeComment',
+        security: [security],
+        requestParams: { path: commentLikeParamsSchema },
+        responses: {
+          '200': {
+            description: 'Comment liked (idempotent)',
+            content: {
+              'application/json': { schema: likeResponseSchema },
+            },
+          },
+          '401': errorResponse('Missing or invalid access token'),
+          '404': errorResponse('Comment or parent post not found'),
+          '422': errorResponse('Comment id must be a UUID'),
+        },
+      },
+      delete: {
+        tags: ['Likes'],
+        summary: 'Unlike a comment',
+        operationId: 'unlikeComment',
+        security: [security],
+        requestParams: { path: commentLikeParamsSchema },
+        responses: {
+          '200': {
+            description: 'Comment unliked (idempotent)',
+            content: {
+              'application/json': { schema: likeResponseSchema },
+            },
+          },
+          '401': errorResponse('Missing or invalid access token'),
           '404': errorResponse('Comment or parent post not found'),
           '422': errorResponse('Comment id must be a UUID'),
         },

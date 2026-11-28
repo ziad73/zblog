@@ -6,6 +6,8 @@ const postPaths = ['/api/v1/posts', '/api/v1/posts/{id}']
 
 const commentPaths = ['/api/v1/posts/{postId}/comments', '/api/v1/comments/{id}']
 
+const likePaths = ['/api/v1/posts/{id}/like', '/api/v1/comments/{id}/like']
+
 const authPaths = [
   '/api/v1/auth/register',
   '/api/v1/auth/login',
@@ -22,7 +24,7 @@ describe('OpenAPI document', () => {
     expect(response.body.openapi).toBe('3.1.0')
     expect(response.body.info.title).toBe('zBlog API')
 
-    for (const path of [...postPaths, ...commentPaths, ...authPaths]) {
+    for (const path of [...postPaths, ...commentPaths, ...likePaths, ...authPaths]) {
       expect(response.body.paths).toHaveProperty(path)
     }
 
@@ -37,6 +39,12 @@ describe('OpenAPI document', () => {
 
     const commentOperations = response.body.paths['/api/v1/comments/{id}']
     expect(Object.keys(commentOperations).sort()).toEqual(['delete', 'get', 'patch'])
+
+    const postLikeOperations = response.body.paths['/api/v1/posts/{id}/like']
+    expect(Object.keys(postLikeOperations).sort()).toEqual(['delete', 'put'])
+
+    const commentLikeOperations = response.body.paths['/api/v1/comments/{id}/like']
+    expect(Object.keys(commentLikeOperations).sort()).toEqual(['delete', 'put'])
 
     expect(response.body.components.securitySchemes.bearerAuth).toMatchObject({
       type: 'http',
@@ -63,6 +71,8 @@ describe('OpenAPI document', () => {
     expect(schemas.CommentResponse).toBeDefined()
     expect(schemas.CreateCommentInput).toBeDefined()
     expect(schemas.UpdateCommentInput).toBeDefined()
+    expect(schemas.LikeState).toBeDefined()
+    expect(schemas.LikeResponse).toBeDefined()
 
     const listResponse = response.body.paths['/api/v1/posts'].get.responses['200']
     expect(listResponse.content['application/json'].schema).toBeDefined()
