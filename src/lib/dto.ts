@@ -94,3 +94,53 @@ export const toPost = (post: PostDtoSource): PostDto => ({
   ...toPostSummary(post),
   content: post.content,
 })
+
+export const commentSchema = z
+  .object({
+    id: uuidSchema,
+    postId: uuidSchema,
+    parentId: uuidSchema.nullable(),
+    content: z.string().nullable(),
+    author: authorSummarySchema.nullable(),
+    likeCount: z.number().int(),
+    likedByMe: z.boolean(),
+    isDeleted: z.boolean(),
+    createdAt: timestampSchema,
+    updatedAt: timestampSchema,
+  })
+  .meta({ id: 'Comment' })
+
+export type CommentDto = z.infer<typeof commentSchema>
+
+export type CommentDtoSource = {
+  id: string
+  postId: string
+  parentId: string | null
+  content: string
+  deletedAt: Date | null
+  createdAt: Date
+  updatedAt: Date
+  author: { id: string; username: string } | null
+  _count: { likes: number }
+  likedByMe: boolean
+}
+
+export const toCommentDto = (comment: CommentDtoSource): CommentDto => {
+  const isDeleted = comment.deletedAt !== null
+
+  return {
+    id: comment.id,
+    postId: comment.postId,
+    parentId: comment.parentId,
+    content: isDeleted ? null : comment.content,
+    author:
+      isDeleted || !comment.author
+        ? null
+        : { id: comment.author.id, username: comment.author.username },
+    likeCount: isDeleted ? 0 : comment._count.likes,
+    likedByMe: isDeleted ? false : comment.likedByMe,
+    isDeleted,
+    createdAt: comment.createdAt.toISOString(),
+    updatedAt: comment.updatedAt.toISOString(),
+  }
+}

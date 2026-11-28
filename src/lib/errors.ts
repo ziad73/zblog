@@ -75,6 +75,18 @@ export class ValidationError extends AppError {
   }
 }
 
+export class InvalidParentCommentError extends AppError {
+  constructor(message = 'Parent comment does not belong to this post') {
+    super(422, 'INVALID_PARENT_COMMENT', message)
+  }
+}
+
+export class ParentCommentDeletedError extends AppError {
+  constructor(message = 'Cannot reply to a deleted comment') {
+    super(422, 'PARENT_COMMENT_DELETED', message)
+  }
+}
+
 export class TooManyRequestsError extends AppError {
   constructor(message = 'Too many requests') {
     super(429, 'RATE_LIMITED', message)

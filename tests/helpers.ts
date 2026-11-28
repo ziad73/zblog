@@ -104,6 +104,12 @@ export const likePost = (userId: string, postId: string) =>
     select: { id: true },
   })
 
+export const likeComment = (userId: string, commentId: string) =>
+  prisma.commentLike.create({
+    data: { userId, commentId },
+    select: { id: true },
+  })
+
 export type CommentFixtureInput = {
   postId: string
   authorId: string

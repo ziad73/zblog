@@ -1,8 +1,15 @@
 import 'zod-openapi'
 import { createDocument } from 'zod-openapi'
 import { z } from 'zod'
-import { postSchema, postSummarySchema, userDtoSchema } from '../lib/dto.ts'
+import { commentSchema, postSchema, postSummarySchema, userDtoSchema } from '../lib/dto.ts'
 import { loginSchema, registerSchema } from '../modules/auth/auth.schemas.ts'
+import {
+  commentParamsSchema,
+  createCommentSchema,
+  listCommentsQuerySchema,
+  postCommentsParamsSchema,
+  updateCommentSchema,
+} from '../modules/comments/comments.schemas.ts'
 import {
   createPostSchema,
   listPostsQuerySchema,
@@ -48,6 +55,17 @@ const postCollectionSchema = z
 const postResponseSchema = z
   .object({ data: postSchema })
   .meta({ id: 'PostResponse' })
+
+const commentCollectionSchema = z
+  .object({
+    data: z.array(commentSchema),
+    meta: paginationMetaSchema,
+  })
+  .meta({ id: 'CommentCollection' })
+
+const commentResponseSchema = z
+  .object({ data: commentSchema })
+  .meta({ id: 'CommentResponse' })
 
 const sessionSchema = z
   .object({
@@ -107,6 +125,10 @@ export const openApiDocument = createDocument({
   tags: [
     { name: 'Auth', description: 'Registration, login, token rotation, and profile' },
     { name: 'Posts', description: 'Blog posts, search, and cursor pagination' },
+    {
+      name: 'Comments',
+      description: 'Threaded comments and soft-deleted placeholders',
+    },
   ],
   components: {
     securitySchemes: {
@@ -221,6 +243,112 @@ export const openApiDocument = createDocument({
             },
           },
           '401': errorResponse('Missing or invalid access token'),
+        },
+      },
+    },
+    '/api/v1/posts/{postId}/comments': {
+      get: {
+        tags: ['Comments'],
+        summary: 'List comments on a post',
+        operationId: 'listComments',
+        security: optionalSecurity,
+        requestParams: { path: postCommentsParamsSchema, query: listCommentsQuerySchema },
+        responses: {
+          '200': {
+            description: 'Flat page of comments; deleted comments are placeholders',
+            content: {
+              'application/json': { schema: commentCollectionSchema },
+            },
+          },
+          '404': errorResponse('Post not found'),
+          '422': errorResponse('Invalid post id, cursor, or limit'),
+        },
+      },
+      post: {
+        tags: ['Comments'],
+        summary: 'Create a comment or reply',
+        operationId: 'createComment',
+        security: [security],
+        requestParams: { path: postCommentsParamsSchema },
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': { schema: createCommentSchema },
+          },
+        },
+        responses: {
+          '201': {
+            description: 'Comment created',
+            headers: locationHeader,
+            content: {
+              'application/json': { schema: commentResponseSchema },
+            },
+          },
+          '401': errorResponse('Missing or invalid access token'),
+          '404': errorResponse('Post not found'),
+          '415': errorResponse('Content-Type must be application/json'),
+          '422': errorResponse(
+            'Validation failed, INVALID_PARENT_COMMENT, or PARENT_COMMENT_DELETED',
+          ),
+        },
+      },
+    },
+    '/api/v1/comments/{id}': {
+      get: {
+        tags: ['Comments'],
+        summary: 'Get a comment',
+        operationId: 'getComment',
+        security: optionalSecurity,
+        requestParams: { path: commentParamsSchema },
+        responses: {
+          '200': {
+            description: 'Comment',
+            content: {
+              'application/json': { schema: commentResponseSchema },
+            },
+          },
+          '404': errorResponse('Comment or parent post not found'),
+          '422': errorResponse('Comment id must be a UUID'),
+        },
+      },
+      patch: {
+        tags: ['Comments'],
+        summary: 'Update a comment',
+        operationId: 'updateComment',
+        security: [security],
+        requestParams: { path: commentParamsSchema },
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': { schema: updateCommentSchema },
+          },
+        },
+        responses: {
+          '200': {
+            description: 'Updated comment',
+            content: {
+              'application/json': { schema: commentResponseSchema },
+            },
+          },
+          '401': errorResponse('Missing or invalid access token'),
+          '403': errorResponse('Caller is neither the author nor an ADMIN'),
+          '404': errorResponse('Comment or parent post not found'),
+          '415': errorResponse('Content-Type must be application/json'),
+          '422': errorResponse('Request validation failed'),
+        },
+      },
+      delete: {
+        tags: ['Comments'],
+        summary: 'Soft-delete a comment',
+        operationId: 'deleteComment',
+        security: [security],
+        requestParams: { path: commentParamsSchema },
+        responses: {
+          '204': { description: 'Comment soft-deleted (or already deleted)' },
+          '401': errorResponse('Missing or invalid access token'),
+          '403': errorResponse('Caller is neither the author nor an ADMIN'),
+          '404': errorResponse('Comment or parent post not found'),
+          '422': errorResponse('Comment id must be a UUID'),
         },
       },
     },

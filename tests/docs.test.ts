@@ -4,6 +4,8 @@ import { app } from '../src/app.ts'
 
 const postPaths = ['/api/v1/posts', '/api/v1/posts/{id}']
 
+const commentPaths = ['/api/v1/posts/{postId}/comments', '/api/v1/comments/{id}']
+
 const authPaths = [
   '/api/v1/auth/register',
   '/api/v1/auth/login',
@@ -13,14 +15,14 @@ const authPaths = [
 ]
 
 describe('OpenAPI document', () => {
-  it('serves a valid OpenAPI 3.1 document covering posts and auth', async () => {
+  it('serves a valid OpenAPI 3.1 document covering posts, comments, and auth', async () => {
     const response = await request(app).get('/openapi.json')
 
     expect(response.status).toBe(200)
     expect(response.body.openapi).toBe('3.1.0')
     expect(response.body.info.title).toBe('zBlog API')
 
-    for (const path of [...postPaths, ...authPaths]) {
+    for (const path of [...postPaths, ...commentPaths, ...authPaths]) {
       expect(response.body.paths).toHaveProperty(path)
     }
 
@@ -29,6 +31,12 @@ describe('OpenAPI document', () => {
 
     const detailOperations = response.body.paths['/api/v1/posts/{id}']
     expect(Object.keys(detailOperations).sort()).toEqual(['delete', 'get', 'patch'])
+
+    const postCommentsOperations = response.body.paths['/api/v1/posts/{postId}/comments']
+    expect(Object.keys(postCommentsOperations).sort()).toEqual(['get', 'post'])
+
+    const commentOperations = response.body.paths['/api/v1/comments/{id}']
+    expect(Object.keys(commentOperations).sort()).toEqual(['delete', 'get', 'patch'])
 
     expect(response.body.components.securitySchemes.bearerAuth).toMatchObject({
       type: 'http',
@@ -41,7 +49,7 @@ describe('OpenAPI document', () => {
     })
   })
 
-  it('documents post schemas and pagination', async () => {
+  it('documents post and comment schemas and pagination', async () => {
     const response = await request(app).get('/openapi.json')
     const schemas = response.body.components.schemas
 
@@ -50,9 +58,18 @@ describe('OpenAPI document', () => {
     expect(schemas.PaginationMeta).toBeDefined()
     expect(schemas.CreatePostInput).toBeDefined()
     expect(schemas.UpdatePostInput).toBeDefined()
+    expect(schemas.Comment).toBeDefined()
+    expect(schemas.CommentCollection).toBeDefined()
+    expect(schemas.CommentResponse).toBeDefined()
+    expect(schemas.CreateCommentInput).toBeDefined()
+    expect(schemas.UpdateCommentInput).toBeDefined()
 
     const listResponse = response.body.paths['/api/v1/posts'].get.responses['200']
     expect(listResponse.content['application/json'].schema).toBeDefined()
+
+    const commentListResponse =
+      response.body.paths['/api/v1/posts/{postId}/comments'].get.responses['200']
+    expect(commentListResponse.content['application/json'].schema).toBeDefined()
   })
 })
 
