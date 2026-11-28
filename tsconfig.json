@@ -2,6 +2,8 @@
   "compilerOptions": {
     "target": "esnext",
     "module": "nodenext",
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
     "rewriteRelativeImportExtensions": true,
     // reject non-erasable syntax that Node cannot strip, e.g. enum, namespace, etc.
     "erasableSyntaxOnly": true,
