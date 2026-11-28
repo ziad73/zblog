@@ -2,7 +2,7 @@ import type { RequestHandler } from 'express'
 import { UnauthorizedError } from '../lib/errors.ts'
 import { verifyAccessToken } from '../modules/auth/auth.tokens.ts'
 
-const bearerToken = (header: string | undefined): string | undefined => {
+export const bearerToken = (header: string | undefined): string | undefined => {
   if (!header) return undefined
 
   const [scheme, token] = header.split(' ')

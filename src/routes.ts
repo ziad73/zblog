@@ -1,7 +1,9 @@
 import { Router } from 'express'
 import { prisma } from './config/prisma.ts'
+import { docsRouter } from './docs/routes.ts'
 import { logger } from './lib/logger.ts'
 import { authRouter } from './modules/auth/auth.routes.ts'
+import { postsRouter } from './modules/posts/posts.routes.ts'
 
 /** Mounted at /api/v1. Modules are added here as milestones land. */
 export const apiV1 = Router()
@@ -22,7 +24,8 @@ routes.get('/readyz', async (_req, res) => {
   }
 })
 
-// auth routes don't depends on API versioning
 apiV1.use('/auth', authRouter)
+apiV1.use('/posts', postsRouter)
 
 routes.use('/api/v1', apiV1)
+routes.use(docsRouter)
