@@ -8,6 +8,20 @@ type BodyParserError = Error & {
   status?: number
 }
 
+const prismaConflictTarget = (meta: Record<string, unknown> | undefined): string => {
+  const target = meta?.['target']
+
+  if (target !== undefined) {
+    return Array.isArray(target) ? target.join(',') : String(target)
+  }
+
+  // Prisma 7 driver adapters report the violated constraint here instead.
+  const adapterError = meta?.['driverAdapterError'] as
+    { cause?: { constraint?: { index?: string } } } | undefined
+
+  return adapterError?.cause?.constraint?.index ?? ''
+}
+
 const prismaConflictCode = (target: unknown): ConflictCode => {
   const targetText = Array.isArray(target) ? target.join(',') : String(target ?? '')
 
@@ -48,9 +62,20 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
 
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     switch (error.code) {
-      case 'P2002':
-        send(409, prismaConflictCode(error.meta?.['target']), 'A unique field is already taken')
+      case 'P2002': {
+        const code = prismaConflictCode(
+          prismaConflictTarget(error.meta as Record<string, unknown> | undefined),
+        )
+        const message =
+          code === 'EMAIL_TAKEN'
+            ? 'Email already registered'
+            : code === 'USERNAME_TAKEN'
+              ? 'Username already taken'
+              : 'A unique field is already taken'
+
+        send(409, code, message)
         return
+      }
       case 'P2003':
         send(409, 'CONFLICT', 'The request conflicts with a related record')
         return

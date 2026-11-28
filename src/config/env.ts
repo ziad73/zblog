@@ -1,3 +1,5 @@
+// data validation for environment variables using zod
+
 import 'dotenv/config'
 import { z } from 'zod'
 

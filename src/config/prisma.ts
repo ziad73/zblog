@@ -9,5 +9,5 @@ const adapter = new PrismaPg({ connectionString: env.DATABASE_URL })
 // default and only re-enabled explicitly where authentication needs them.
 export const prisma = new PrismaClient({
   adapter,
-  omit: { user: { passwordHash: true } },
+  omit: { user: { passwordHash: true } }, // exclude password hashes from user queries by default
 })

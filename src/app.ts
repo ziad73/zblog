@@ -11,10 +11,8 @@ import { notFound } from './middlewares/notFound.ts'
 import { requestId } from './middlewares/requestId.ts'
 import { routes } from './routes.ts'
 
-/**
- * Builds the Express app. Never calls listen() — server.ts owns the socket and
- * integration tests pass this app straight to Supertest.
- */
+// Builds the Express app: middleware order, routes, 404, error handler. Never calls listen()
+// pure pipeline, no socket
 export const createApp = (): Express => {
   const app = express()
 
@@ -23,12 +21,14 @@ export const createApp = (): Express => {
 
   // Global middleware order is fixed by PRD §4.4.
   app.use(requestId)
+  // JSON logger
   app.use(
     pinoHttp({
       logger,
       genReqId: (req) => (req as { id?: string }).id ?? '',
     }),
   )
+  // sets and removes HTTP security headers to help protect against common web vulnerabilities like cross-site scripting (XSS), clickjacking
   app.use(helmet())
   app.use(
     cors({
@@ -38,7 +38,7 @@ export const createApp = (): Express => {
     }),
   )
   app.use(express.json({ limit: '100kb' }))
-  app.use(cookieParser())
+  app.use(cookieParser()) // http-only cookies
   app.use(globalRateLimit)
 
   app.use(routes)

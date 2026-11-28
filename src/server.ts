@@ -3,6 +3,8 @@ import { env } from './config/env.ts'
 import { prisma } from './config/prisma.ts'
 import { logger } from './lib/logger.ts'
 
+// Owns the process: app.listen(PORT), SIGTERM/SIGINT, server.close(), prisma.$disconnect(), 10s force-exit.
+// process lifecycle
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT, env: env.NODE_ENV }, 'zBlog API listening')
 })
