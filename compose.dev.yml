@@ -1,10 +1,11 @@
 services:
   api:
     build:
-      target: deps
+      target: development
     command: node --watch src/server.ts
     environment:
       NODE_ENV: development
+      COOKIE_SECURE: 'false'
     volumes:
       - ./src:/app/src
-      - ./generated:/app/generated
+      - ./prisma:/app/prisma

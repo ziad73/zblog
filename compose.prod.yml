@@ -1,3 +1,5 @@
 services:
   api:
     restart: unless-stopped
+    environment:
+      COOKIE_SECURE: 'true'
